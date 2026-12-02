@@ -27,6 +27,3 @@ module pixel_acc_calculator (
         d = (s + (s >> 2) + (s >> 4) + (s >> 6) + (s >> 8) + s[10] + 11'd7) >> 3;  
     end
 endmodule
-
-
-

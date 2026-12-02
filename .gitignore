@@ -14,6 +14,7 @@ vendor_ips
 *.str
 .Xil
 Bender.lock
+.python-version
 
 src/tb/out_images/*
 

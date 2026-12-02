@@ -179,7 +179,7 @@ def serial_ports():
     elif sys.platform.startswith('darwin'):
         ports = glob.glob('/dev/tty.*')
     else:
-        app.errorBox("Error!", "Unsupported or unknown platform.")
+        app.queueFunction(app.errorBox, "Error!", "Unsupported or unknown platform.")
         result = ["-No serial ports available-"]
         serial_available = False
         serial_free = True
@@ -237,7 +237,7 @@ def openDownloadFile(button):
         file_content = re.sub('#.*?\n', ' ', file_content)
         file_content = re.sub('#.*? ', ' ', file_content)
         file_content = file_content.replace('\n', ' ')
-        file_content = re.sub('\s\s+', ' ',  file_content)
+        file_content = re.sub(r'\s\s+', ' ', file_content)
         file_content_list = file_content.split(" ")
         file_content = None
         while '' in file_content_list:
@@ -368,10 +368,11 @@ def bottom_press(button):
 def refreshSerialListTh():
     global serial_free
     serial_free = False
-    app.changeOptionBox("list_serial_s", ["-Refreshing list...-"])
+    # Tk widgets must be updated by the GUI thread, including during startup.
+    app.queueFunction(app.changeOptionBox, "list_serial_s", ["-Refreshing list..."])
     serial_ids = serial_ports()
-    app.changeOptionBox("list_serial_s", serial_ids)
-    app.setEntry(
+    app.queueFunction(app.changeOptionBox, "list_serial_s", serial_ids)
+    app.queueFunction(app.setEntry,
         "entry_s1", "Test if the FPGA board is connected to this serial port.", callFunction=False)
     serial_free = True
     return
@@ -384,7 +385,7 @@ def refreshSerialList(button):
     return
 
 
-def downloadSerialTh():
+def downloadSerialTh(port, baud):
     global download_progress
     global download_image
     download_progress = 0
@@ -393,49 +394,52 @@ def downloadSerialTh():
     # time.sleep(10)
     try:
         if not(serial_available):
-            app.errorBox("Error!", "No serial ports available.")
+            app.queueFunction(app.errorBox, "Error!", "No serial ports available.")
         else:
             testSerial_cnt = 10
-            while(not(testSerial())):
+            while(not(testSerial(port, baud))):
                 testSerial_cnt = testSerial_cnt - 1
                 if testSerial_cnt == 0:
                     break
                 time.sleep(0.1)
-            if testSerial():
-                ser = serial.Serial(port=app.getOptionBox("list_serial_s"), baudrate=get_baud(),
+            if testSerial(port, baud):
+                ser = serial.Serial(port=port, baudrate=baud,
                                     bytesize=8, parity='N', stopbits=1, timeout=None, xonxoff=0, rtscts=0)
                 ser.reset_input_buffer()
                 ser.reset_output_buffer()
                 ser.write(downloadChar)
                 for i in range(0, 288):
                     ser.write(download_image[i * 352:(i + 1) * 352])
-                    download_progress = int(100 * (i / (288 - 1)))
+                    download_progress = int(99 * (i / (288 - 1)))
+                # Wait for the queued image bytes to leave before closing the port.
+                ser.flush()
                 ser.close()             # close port
+                download_progress = 100
             else:
-                app.errorBox(
+                app.queueFunction(app.errorBox,
                     "Error!", "Impossible to communicate with the FPGA board on the selected serial port.")
     except:
-        app.errorBox(
+        app.queueFunction(app.errorBox,
             "Error!", "Impossible to communicate on the selected serial port.")
     serial_free = True
     return
 
 
-def clearMemoryTh():
+def clearMemoryTh(port, baud):
     global serial_free
     serial_free = False
     try:
         if not(serial_available):
-            app.errorBox("Error!", "No serial ports available.")
+            app.queueFunction(app.errorBox, "Error!", "No serial ports available.")
         else:
             testSerial_cnt = 10
-            while(not(testSerial())):
+            while(not(testSerial(port, baud))):
                 testSerial_cnt = testSerial_cnt - 1
                 if testSerial_cnt == 0:
                     break
                 time.sleep(0.1)
-            if testSerial():
-                ser = serial.Serial(port=app.getOptionBox("list_serial_s"), baudrate=get_baud(),
+            if testSerial(port, baud):
+                ser = serial.Serial(port=port, baudrate=baud,
                                     bytesize=8, parity='N', stopbits=1, timeout=None, xonxoff=0, rtscts=0)
                 ser.reset_input_buffer()
                 ser.reset_output_buffer()
@@ -443,16 +447,16 @@ def clearMemoryTh():
                 time.sleep(1)
                 ser.close()             # close port
             else:
-                app.errorBox(
+                app.queueFunction(app.errorBox,
                     "Error!", "Impossible to communicate with the FPGA board on the selected serial port.")
     except:
-        app.errorBox(
+        app.queueFunction(app.errorBox,
             "Error!", "Impossible to communicate on the selected serial port.")
     serial_free = True
     return
 
 
-def uploadSerialTh():
+def uploadSerialTh(port, baud):
     global upload_progress
     global upload_image
     upload_progress = 0
@@ -460,16 +464,16 @@ def uploadSerialTh():
     serial_free = False
     try:
         if not serial_available:
-            app.errorBox("Error!", "No serial ports available.")
+            app.queueFunction(app.errorBox, "Error!", "No serial ports available.")
         else:
             testSerial_cnt = 10
-            while(not(testSerial())):
+            while(not(testSerial(port, baud))):
                 testSerial_cnt = testSerial_cnt - 1
                 if testSerial_cnt == 0:
                     break
                 time.sleep(0.1)
-            if testSerial():
-                ser = serial.Serial(port=app.getOptionBox("list_serial_s"), baudrate=get_baud(),
+            if testSerial(port, baud):
+                ser = serial.Serial(port=port, baudrate=baud,
                                     bytesize=8, parity='N', stopbits=1, timeout=1, xonxoff=0, rtscts=0)
                 ser.reset_input_buffer()
                 ser.reset_output_buffer()
@@ -480,7 +484,7 @@ def uploadSerialTh():
                 upload_image_tmp = bytearray(b'')
                 if len(read_data) == 0:
                     # i did timeout
-                    app.errorBox(
+                    app.queueFunction(app.errorBox,
                         "Error!", "No data were received on the selected serial port.")
                 else:
                     while (len(read_data) != 0 and upload_image_size < 101376):
@@ -492,21 +496,21 @@ def uploadSerialTh():
                     upload_progress = 100
                     # I need to do some checks
                     if len(upload_image_tmp) < 101376:
-                        app.errorBox(
+                        app.queueFunction(app.errorBox,
                             "Error!", "No enough data were received on the selected serial port.")
                         upload_image = bytes(b'0')
                     elif len(upload_image_tmp) > 101376:
-                        app.errorBox(
+                        app.queueFunction(app.errorBox,
                             "Error!", "Too much data were received on the selected serial port.")
                         upload_image = bytes(b'0')
                     else:
                         upload_image = bytes(upload_image_tmp)
                 ser.close()             # close port
             else:
-                app.errorBox(
+                app.queueFunction(app.errorBox,
                     "Error!", "Impossible to communicate with the FPGA board on the selected serial port.")
     except:
-        app.errorBox(
+        app.queueFunction(app.errorBox,
             "Error!", "Impossible to communicate on the selected serial port.")
     serial_free = True
     return
@@ -519,28 +523,31 @@ def updateMeters():
 
 
 def downloadSerial(button):
-    dwTh = threading.Thread(target=downloadSerialTh)
+    dwTh = threading.Thread(target=downloadSerialTh,
+                            args=(app.getOptionBox("list_serial_s"), get_baud()))
     dwTh.daemon = True
     dwTh.start()
     return
 
 
 def uploadSerial(button):
-    upTh = threading.Thread(target=uploadSerialTh)
+    upTh = threading.Thread(target=uploadSerialTh,
+                            args=(app.getOptionBox("list_serial_s"), get_baud()))
     upTh.daemon = True
     upTh.start()
     return
 
 
 def clearMemory(button):
-    clTh = threading.Thread(target=clearMemoryTh)
+    clTh = threading.Thread(target=clearMemoryTh,
+                             args=(app.getOptionBox("list_serial_s"), get_baud()))
     clTh.daemon = True
     clTh.start()
     return
 
 
-def testSerial():
-    ser = serial.Serial(port=app.getOptionBox("list_serial_s"), baudrate=get_baud(),
+def testSerial(port, baud):
+    ser = serial.Serial(port=port, baudrate=baud,
                         bytesize=8, parity='N', stopbits=1, timeout=0.5, xonxoff=0, rtscts=0)
     ser.reset_input_buffer()
     ser.reset_output_buffer()
@@ -557,37 +564,38 @@ def testSerial():
 
 
 def testSerialButton(button):
-    testTh = threading.Thread(target=testSerialTh)
+    testTh = threading.Thread(target=testSerialTh,
+                             args=(app.getOptionBox("list_serial_s"), get_baud()))
     testTh.daemon = True
     testTh.start()
     return
 
 
-def testSerialTh():
+def testSerialTh(port, baud):
     global serial_free
     serial_free = False
     try:
         if not serial_available:
-            app.setEntry(
+            app.queueFunction(app.setEntry,
                 "entry_s1", "Impossible to test. No serial ports available.", callFunction=False)
         else:
-            app.setEntry("entry_s1", "Testing...", callFunction=False)
+            app.queueFunction(app.setEntry, "entry_s1", "Testing...", callFunction=False)
             testSerial_cnt = 10
-            while(not(testSerial())):
+            while(not(testSerial(port, baud))):
                 testSerial_cnt = testSerial_cnt - 1
                 if testSerial_cnt == 0:
                     break
                 time.sleep(0.1)
-            if testSerial():
-                app.setEntry(
+            if testSerial(port, baud):
+                app.queueFunction(app.setEntry,
                     "entry_s1", "The FPGA board is connected to this serial port.", callFunction=False)
             else:
-                app.setEntry(
+                app.queueFunction(app.setEntry,
                     "entry_s1", "The FPGA board is NOT connected to this serial port.", callFunction=False)
     except:
-        app.errorBox(
+        app.queueFunction(app.errorBox,
             "Error!", "Impossible to communicate on the selected serial port.")
-        app.setEntry(
+        app.queueFunction(app.setEntry,
             "entry_s1", "Test if the FPGA board is connected to this serial port.", callFunction=False)
     serial_free = True
     return
@@ -789,7 +797,8 @@ app.addHorizontalSeparator(row, 0, 4)
 row = row + 1
 app.addButtons(["Help", "About", "Exit"], bottom_press, row, 0, 4)
 
-refreshSerialList(None)
+# Initialize appJar's queue on the GUI thread and scan once its loop starts.
+app.queueFunction(refreshSerialList, None)
 app.registerEvent(updateMeters)
 app.registerEvent(updateTestLabel)
 app.registerEvent(updateEnableDisable)

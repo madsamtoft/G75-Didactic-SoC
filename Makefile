@@ -122,7 +122,7 @@ test_ss_gui: check-env
 .PHONY: fpga vivado-check vivado-start
 
 fpga: check-env
-	$(MAKE) -C fpga all_xilinx BUILD_DIR="$(BUILD_DIR)" ACC_LANG=$(ACC_LANG)gbt66
+	$(MAKE) -C fpga all_xilinx BUILD_DIR="$(BUILD_DIR)" ACC_LANG=$(ACC_LANG)
 
 vivado-check vivado-start:
 	$(MAKE) -C fpga $@ BUILD_DIR="$(BUILD_DIR)" ACC_LANG=$(ACC_LANG)
